@@ -21,18 +21,18 @@
   // ------------------------------------------------------------------ UI
   var toastEl = null, toastTimer = 0;
   function toast(msg) {
-    if (!document.body) { setTimeout(function () { toast(msg); }, 500); return; }
+    var root = document.body || document.documentElement;
+    if (!root) { setTimeout(function () { toast(msg); }, 500); return; }
     if (!toastEl) {
       toastEl = document.createElement('div');
-      toastEl.style.cssText = 'position:fixed;left:48px;bottom:48px;z-index:99999;padding:14px 22px;' +
-        'border-radius:12px;background:rgba(20,20,20,.88);color:#fff;font:500 24px/1.3 sans-serif;' +
-        'max-width:60%;transition:opacity .3s;opacity:0;pointer-events:none';
-      document.body.appendChild(toastEl);
+      toastEl.style.cssText = 'position:fixed;left:40px;top:40px;z-index:2147483647;padding:16px 24px;' +
+        'background:#c00000;color:#fff;font-size:30px;width:900px';
+      root.appendChild(toastEl);
     }
     toastEl.textContent = msg;
-    toastEl.style.opacity = '1';
+    toastEl.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.style.opacity = '0'; }, 4500);
+    toastTimer = setTimeout(function () { toastEl.style.display = 'none'; }, 8000);
   }
 
   // ------------------------------------------------------------------ YouTube
@@ -224,6 +224,7 @@
   }, true);
 
   toast('MusicTube geladen, suche Bridge...');
+  try { var x = new XMLHttpRequest(); x.open('GET', B + '/auth'); x.send(); } catch (e) { toast('MT auth-Fehler: ' + e); }
   api('/ping').then(function () {
     toast('🎵 MusicTube bereit');
     setInterval(tick, 1000);
