@@ -162,6 +162,7 @@
     S = { vid: vid, id: String(song.trackId), offset: 0, loose: !!song._loose };
     mute(v, true);
     var t = (v && !S.loose) ? Math.max(0, v.currentTime - S.offset) : 0;
+    S.lastPlay = Date.now();
     api('/play?id=' + S.id + '&t=' + t.toFixed(2)).catch(function () {});
     toast('🎵 Apple Music: ' + song.artistName + ' – ' + song.trackName + (S.loose ? ' (Videofassung, ohne Sync)' : ''));
     log('start', S, song.trackName);
@@ -188,6 +189,14 @@
     }).catch(function (e) { log('Fehler', e && e.message); });
   }
 
+  // Höchstens alle 10 s neu laden, sonst unterbricht jede Anfrage die vorige.
+  function playOnce(st, t) {
+    if (st.id === S.id) { api('/resume'); return; }
+    var now = Date.now();
+    if (S.lastPlay && now - S.lastPlay < 10000) return;
+    S.lastPlay = now;
+    api('/play?id=' + S.id + '&t=' + Math.max(0, t).toFixed(2));
+  }
   // Wiedergabe von Apple Music am Video ausrichten.
   function sync() {
     var v = videoEl();
@@ -200,14 +209,14 @@
       if (k !== S.lastK) { S.lastK = k; var m0 = 'MT AM-Status ' + st.state + ', id ' + (st.id || 'leer') + (st.id === S.id ? ' (passt)' : ' (FREMD)'); api('/diag').then(function (d) { toast(m0 + ' | ' + d.diag); }).catch(function () { toast(m0); }); }
       if (S.loose) {
         if (v.paused || v.ended) { if (st.state === 1) api('/pause'); }
-        else if (st.state !== 1) api(st.id === S.id ? '/resume' : '/play?id=' + S.id + '&t=0');
+        else if (st.state !== 1) playOnce(st, 0);
         return;
       }
       var want = v.currentTime - S.offset;
       // state: 1 playing, 2 paused, 0 stopped
       if (v.paused || v.ended) { if (st.state === 1) api('/pause'); return; }
       if (want < 0) { if (st.state === 1) api('/pause'); return; }
-      if (st.state !== 1) { api(st.id === S.id ? '/resume' : '/play?id=' + S.id + '&t=' + want.toFixed(2)); return; }
+      if (st.state !== 1) { playOnce(st, want); return; }
       if (Math.abs(st.time - want) > DRIFT) api('/seek?t=' + (want + 0.15).toFixed(2));
     }).catch(function () {}).then(function () { syncing = false; });
   }
@@ -262,7 +271,7 @@
       x.open('GET', url); x.send();
     } catch (e) { dadd(name + ': Ausnahme ' + e); }
   }
-  dadd('MT v13 geladen');
+  dadd('MT v14 geladen');
   probe('A 127', 'http://127.0.0.1:47800/ping');
   probe('B localhost', 'http://localhost:47800/ping');
   probe('C sponsor', 'https://sponsor.ajay.app/api/status');
