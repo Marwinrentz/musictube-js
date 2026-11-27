@@ -223,8 +223,9 @@
     }
   }, true);
 
+  toast('MusicTube geladen, suche Bridge...');
   api('/ping').then(function () {
     toast('🎵 MusicTube bereit');
     setInterval(tick, 1000);
-  }).catch(function (e) { toast('MusicTube: Bridge nicht erreichbar'); log('bridge fail', e); });
+  }).catch(function (e) { toast('MusicTube: Bridge nicht erreichbar (' + (e && e.message || e) + ')'); });
 })();
