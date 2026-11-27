@@ -271,7 +271,7 @@
       x.open('GET', url); x.send();
     } catch (e) { dadd(name + ': Ausnahme ' + e); }
   }
-  dadd('MT v14 geladen');
+  dadd('MT v15 geladen');
   probe('A 127', 'http://127.0.0.1:47800/ping');
   probe('B localhost', 'http://localhost:47800/ping');
   probe('C sponsor', 'https://sponsor.ajay.app/api/status');
