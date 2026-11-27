@@ -197,7 +197,7 @@
     api('/status').then(function (st) {
       if (!S) return;
       var k = st.state + '|' + st.id + '|' + (v.paused ? 'P' : 'L') + '|' + (st.id === S.id);
-      if (k !== S.lastK) { S.lastK = k; toast('MT sync: AM-Status ' + st.state + ', t ' + (+st.time).toFixed(1) + ', id ' + st.id + (st.id === S.id ? ' (passt)' : ' (FREMD)') + ', Video ' + (v.paused ? 'pausiert' : 'läuft') + ' ' + v.currentTime.toFixed(1)); }
+      if (k !== S.lastK) { S.lastK = k; var m0 = 'MT AM-Status ' + st.state + ', id ' + (st.id || 'leer') + (st.id === S.id ? ' (passt)' : ' (FREMD)'); api('/diag').then(function (d) { toast(m0 + ' | ' + d.diag); }).catch(function () { toast(m0); }); }
       if (S.loose) {
         if (v.paused || v.ended) { if (st.state === 1) api('/pause'); }
         else if (st.state !== 1) api(st.id === S.id ? '/resume' : '/play?id=' + S.id + '&t=0');
@@ -262,7 +262,7 @@
       x.open('GET', url); x.send();
     } catch (e) { dadd(name + ': Ausnahme ' + e); }
   }
-  dadd('MT v12 geladen');
+  dadd('MT v13 geladen');
   probe('A 127', 'http://127.0.0.1:47800/ping');
   probe('B localhost', 'http://localhost:47800/ping');
   probe('C sponsor', 'https://sponsor.ajay.app/api/status');
