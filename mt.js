@@ -103,23 +103,38 @@
     /instrumental|karaoke/, /wedding|version|edit\b/, /cover/];
   function contains(a, b) { a = norm(a); b = norm(b); return !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
 
+  function itunes(term) {
+    var url = 'https://itunes.apple.com/search?entity=song&limit=25&country=de&term=' + encodeURIComponent(term);
+    return api('/fetch?url=' + encodeURIComponent(url)).then(function (j) { return j.results || []; }).catch(function () { return []; });
+  }
+  // Mehrere Suchen, lockerer Abgleich: Titel muss passen, Künstler gibt Bonus.
   function findSong(meta) {
     var p = parseTitle(meta);
-    var url = 'https://itunes.apple.com/search?entity=song&limit=15&country=de&term=' +
-      encodeURIComponent(p.artist + ' ' + p.title);
-    return api('/fetch?url=' + encodeURIComponent(url)).then(function (j) {
-      var best = null, bestScore = -1;
-      (j.results || []).forEach(function (r) {
+    var terms = [p.artist + ' ' + p.title, p.title + ' ' + p.channel, p.title];
+    var seen = {}, best = null, bestScore = -1e9;
+    function rate(list) {
+      list.forEach(function (r) {
+        if (seen[r.trackId]) return; seen[r.trackId] = 1;
         if (!contains(r.trackName, p.title)) return;
-        if (!contains(r.artistName, p.artist) && !contains(r.artistName, p.channel)) return;
-        // Fassung muss passen: Live, Remix, Akustik, Sped up usw. nur wenn beide Seiten es haben.
         var tr = r.trackName.toLowerCase(), vt = meta.title.toLowerCase();
         for (var i = 0; i < VARIANTS.length; i++) if (VARIANTS[i].test(tr) !== VARIANTS[i].test(vt)) return;
+        var art = contains(r.artistName, p.artist) || contains(r.artistName, p.channel) ||
+          contains(meta.title, r.artistName);
         var diff = Math.abs(r.trackTimeMillis / 1000 - meta.len);
-        var score = 100 - diff;
-        if (score > bestScore) { bestScore = score; best = r; }
+        var score = (art ? 1000 : 0) + (norm(r.trackName) === norm(p.title) ? 200 : 0) - Math.min(diff, 300);
+        if (score > bestScore) { bestScore = score; best = r; best._art = art; }
       });
-      if (best) best._diff = Math.abs(best.trackTimeMillis / 1000 - meta.len);
+    }
+    var i = 0;
+    function next() {
+      if (i >= terms.length || (best && best._art)) return Promise.resolve();
+      return itunes(terms[i++]).then(rate).then(next);
+    }
+    return next().then(function () {
+      if (!best) return null;
+      best._diff = Math.abs(best.trackTimeMillis / 1000 - meta.len);
+      if (!best._art && (norm(best.trackName) !== norm(p.title) || best._diff > 15)) return null;
+      best._diff = Math.abs(best.trackTimeMillis / 1000 - meta.len);
       return best;
     });
   }
@@ -144,11 +159,11 @@
 
   function startSession(vid, song) {
     var v = videoEl();
-    S = { vid: vid, id: String(song.trackId), offset: 0 };
+    S = { vid: vid, id: String(song.trackId), offset: 0, loose: !!song._loose };
     mute(v, true);
-    var t = v ? Math.max(0, v.currentTime - S.offset) : 0;
+    var t = (v && !S.loose) ? Math.max(0, v.currentTime - S.offset) : 0;
     api('/play?id=' + S.id + '&t=' + t.toFixed(2)).catch(function () {});
-    toast('🎵 Apple Music: ' + song.artistName + ' – ' + song.trackName);
+    toast('🎵 Apple Music: ' + song.artistName + ' – ' + song.trackName + (S.loose ? ' (Videofassung, ohne Sync)' : ''));
     log('start', S, song.trackName);
   }
 
@@ -163,7 +178,7 @@
       return findSong(meta).then(function (song) {
         if (checking !== token) return;
         if (!song) { toast('Kein Apple-Music-Treffer – YouTube-Ton'); return; }
-        if (song._diff > MAX_LEN_DIFF) { toast('Videofassung weicht ab – YouTube-Ton'); return; }
+        song._loose = song._diff > MAX_LEN_DIFF; // Musikvideo mit Intro/Outro: trotzdem spielen, nur grob mitlaufen
         return api('/status').then(function (st) {
           if (checking !== token) return;
           if (st.auth !== 3) { api('/auth'); toast('Bitte Zugriff auf Apple Music erlauben'); return; }
@@ -181,6 +196,11 @@
     syncing = true;
     api('/status').then(function (st) {
       if (!S) return;
+      if (S.loose) {
+        if (v.paused || v.ended) { if (st.state === 1) api('/pause'); }
+        else if (st.state !== 1) api(st.id === S.id ? '/resume' : '/play?id=' + S.id + '&t=0');
+        return;
+      }
       var want = v.currentTime - S.offset;
       // state: 1 playing, 2 paused, 0 stopped
       if (v.paused || v.ended) { if (st.state === 1) api('/pause'); return; }
@@ -205,7 +225,7 @@
   // Sofort reagieren bei Pause/Seek.
   document.addEventListener('pause', function () { if (S) api('/pause'); }, true);
   document.addEventListener('play', function () { setTimeout(sync, 50); }, true);
-  document.addEventListener('seeked', function () { setTimeout(sync, 50); }, true);
+  document.addEventListener('seeked', function () { if (S && !S.loose) setTimeout(sync, 50); }, true);
 
   // Ein/Aus: Farbtaste Rot oder 5x schnell "hoch" im Player.
   var ups = [];
@@ -240,7 +260,7 @@
       x.open('GET', url); x.send();
     } catch (e) { dadd(name + ': Ausnahme ' + e); }
   }
-  dadd('MT v7 geladen');
+  dadd('MT v12 geladen');
   probe('A 127', 'http://127.0.0.1:47800/ping');
   probe('B localhost', 'http://localhost:47800/ping');
   probe('C sponsor', 'https://sponsor.ajay.app/api/status');
