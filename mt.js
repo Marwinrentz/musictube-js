@@ -32,7 +32,7 @@
     toastEl.textContent = msg;
     toastEl.style.display = 'block';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.style.display = 'none'; }, 8000);
+    toastTimer = setTimeout(function () { toastEl.style.display = 'none'; }, 30000);
   }
 
   // ------------------------------------------------------------------ YouTube
@@ -223,10 +223,34 @@
     }
   }, true);
 
-  toast('MusicTube geladen, suche Bridge...');
-  try { var x = new XMLHttpRequest(); x.open('GET', B + '/auth'); x.send(); } catch (e) { toast('MT auth-Fehler: ' + e); }
-  api('/ping').then(function () {
-    toast('🎵 MusicTube bereit');
-    setInterval(tick, 1000);
-  }).catch(function (e) { toast('MusicTube: Bridge nicht erreichbar (' + (e && e.message || e) + ')'); });
+  var diag = [];
+  function dshow() { toast(diag.join(' | ')); if (toastEl) toastEl.style.fontSize = '22px'; }
+  function dadd(t) { diag.push(t); dshow(); }
+  document.addEventListener('securitypolicyviolation', function (e) {
+    dadd('CSP blockt ' + e.blockedURI + ' (' + (e.violatedDirective || e.effectiveDirective) + ')');
+  });
+  function probe(name, url) {
+    var t0 = Date.now();
+    try {
+      var x = new XMLHttpRequest();
+      x.timeout = 4000;
+      x.onload = function () { dadd(name + ': OK ' + x.status); };
+      x.onerror = function () { dadd(name + ': Fehler nach ' + (Date.now() - t0) + 'ms'); };
+      x.ontimeout = function () { dadd(name + ': Timeout'); };
+      x.open('GET', url); x.send();
+    } catch (e) { dadd(name + ': Ausnahme ' + e); }
+  }
+  dadd('MT v7 geladen');
+  probe('A 127', 'http://127.0.0.1:47800/ping');
+  probe('B localhost', 'http://localhost:47800/ping');
+  probe('C sponsor', 'https://sponsor.ajay.app/api/status');
+  setTimeout(function () {
+    api('/ping').then(function () {
+      B = B; dadd('BEREIT');
+      setInterval(tick, 1000);
+    }).catch(function () {
+      B = 'http://localhost:47800';
+      api('/ping').then(function () { dadd('BEREIT (localhost)'); setInterval(tick, 1000); }).catch(function () {});
+    });
+  }, 4500);
 })();
